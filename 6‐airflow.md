@@ -2,83 +2,80 @@
 
 ## 1. Papel do Airflow
 
-O Apache Airflow coordena a execução do pipeline KE24 e centraliza os registros de execução. A DAG principal utiliza Airflow 3.4.0, com infraestrutura Docker Compose, PostgreSQL 16 para metadados e LocalExecutor.
+O Apache Airflow coordena o pipeline KE24 e centraliza os registros de execução. A DAG principal usa Airflow 3.4.0, Docker Compose, PostgreSQL 16 para metadados e LocalExecutor.
 
-- DAG principal: ke24_anomaly_detection_pipeline
+- DAG: ke24_anomaly_detection_pipeline
 - Arquivo: airflow/dags/ke24_pipeline.py
-- Agenda: schedule=None (execução manual)
+- Execução: manual (schedule=None)
 - Concorrência: max_active_runs=1
-- Retentativas automáticas: retries=0
+- Retentativas: retries=0
 
-A decisão de não repetir automaticamente a escrita evita que uma falha após publicação parcial gere uma segunda publicação antes da reconciliação.
+A ausência de retentativa automática reduz o risco de duplicar gravações após uma falha parcial.
 
-## 2. Etapas da DAG principal
+## 2. Fluxo da DAG
 
-Preflight: validar lote → aprovação humana → ramo Somente prévia ou Publicar lote. O ramo de publicação segue por processed incremental → análise de anomalias → histórico de alertas → fila e contexto Sheets → snapshot BigQuery → planilha KE24 - Rentabilidade.
+Preflight valida o lote, depois uma aprovação humana escolhe **Somente prévia** ou **Publicar lote**. A publicação segue por processamento incremental, análise de anomalias, histórico de alertas, fila/contexto de revisão, snapshot BigQuery e planilha KE24 - Rentabilidade.
 
-O preflight conta extrações e registros novos e calcula uma impressão digital SHA-256 do lote. A aprovação no Airflow é solicitada por HITLOperator, que apresenta duas opções:
-- Somente prévia: executa a análise sem liberar gravações externas.
-- Publicar lote: autoriza o orquestrador Python a gravar os destinos previstos para o lote validado.
+O preflight conta arquivos e registros novos e calcula uma impressão SHA-256 do lote. A solicitação de aprovação usa HITLOperator e oferece uma janela de resposta de uma hora, com prévia como opção padrão. A seleção de publicação autoriza as gravações previstas para o lote aprovado.
 
-O operador apresenta por padrão a opção de prévia e possui janela de resposta configurada de 1 hora. O resultado da decisão determina a ramificação a ser executada.
+Quando não há extrações novas, o orquestrador pode usar o caminho rápido sem repetir ingestão; o preflight continua obrigatório. O lote é conferido novamente antes da escrita.
 
-## 3. Orquestrador interno
+## 3. Orquestrador e componentes
 
-O módulo tools/ke24_full_flow.py executa as etapas efetivas do sistema:
-1. Preflight / RAW: valida origem, empresas, grupos e o lote.
-2. Ingestão/processed: incorpora novas extrações, quando existirem.
-3. Machine Learning: validação temporal ou análise incorporada à prévia dos alertas.
-4. Alertas: candidatos, recorrências, histórico protegido.
-5. Fila de revisão: inclusão de alertas no Google Sheets.
-6. Contexto de investigação: reconciliação dos registros de contexto.
-7. BigQuery processed: publicação do snapshot completo, quando autorizada.
-8. Rentabilidade: sincronização do Google Sheets associada à publicação do BigQuery; resumo de execução.
+O módulo tools/ke24_full_flow.py executa as etapas de integração:
 
-O código ainda contém rótulos herdados 1/7 a 6/7 e 7/8 a 8/8. Eles devem ser padronizados em futura melhoria de logs; representam evolução recente do escopo, não DAGs distintas.
-
-### Seleção automática do caminho
-
-Quando não existem arquivos novos, o fluxo pode optar pelo caminho rápido, dispensando repetição da ingestão. O preflight continua obrigatório. Com novas extrações, executa o caminho completo. O lote aprovado é conferido novamente antes da escrita, para evitar publicar arquivos diferentes daqueles avaliados na aprovação.
-
-## 4. Componentes técnicos
+1. Preflight e validação da origem RAW.
+2. Ingestão e atualização da camada processed quando houver dados novos.
+3. Machine Learning e preparação dos candidatos a anomalia.
+4. Persistência e recorrência de alertas.
+5. Fila de revisão no Google Sheets.
+6. Sincronização do contexto de investigação.
+7. Publicação e reconciliação do snapshot BigQuery.
+8. Atualização da planilha de rentabilidade.
 
 | Arquivo | Responsabilidade |
 |---|---|
-| airflow/dags/ke24_pipeline.py | DAG, preflight, HITL e ramificações |
-| airflow/dags/ke24_branch_rules.py | Interpretação da opção de aprovação |
-| airflow/dags/ke24_task_runner.py | Execução dos subprocessos Python, timeout e diagnósticos |
-| airflow/dags/ke24_notifications.py | Registro restrito de falhas |
-| tools/ke24_full_flow.py | Orquestração serial e validação de cada publicação |
-| src/pipeline/run_ke24_bigquery_processed.py | Atualização/reconciliação da tabela processed |
-| src/pipeline/run_ke24_profitability_sheet.py | Sincronização da planilha de rentabilidade |
+| airflow/dags/ke24_pipeline.py | DAG, preflight, aprovação e ramificações |
+| airflow/dags/ke24_branch_rules.py | Interpretação da escolha humana |
+| airflow/dags/ke24_task_runner.py | Subprocessos, timeout e diagnóstico |
+| airflow/dags/ke24_notifications.py | Registro controlado de falhas |
+| tools/ke24_full_flow.py | Orquestração serial e validação das publicações |
+| src/pipeline/run_ke24_bigquery_processed.py | Publicação/reconciliação da camada processed |
+| src/pipeline/run_ke24_profitability_sheet.py | Sincronização de rentabilidade |
 
-O repositório mantém ainda airflow/dags/ke24_synthetic_dag.py, uma DAG sintética separada. Ela não é o fluxo operacional principal; sua configuração de caminhos deve ser verificada antes de uso no Compose atual.
+Existe também airflow/dags/ke24_synthetic_dag.py, uma DAG separada para dados sintéticos; ela não é o fluxo operacional principal.
 
-## 5. Execução com Docker Compose
+## 4. Configuração e segurança
 
-A infraestrutura está em airflow/compose.yaml e airflow/Dockerfile:
+A infraestrutura está em airflow/compose.yaml e airflow/Dockerfile. Antes de iniciar, configure os arquivos privados do host, credenciais OAuth, chave HMAC, ADC do Google Cloud e diretório de revisão. O fluxo de classificação também precisa das regras privadas de alertas e de empresa/moeda.
 
+Use o overlay airflow/compose.portable.yaml para montar essas duas regras como somente leitura. Configure airflow/.env ou airflow/.local.env com os caminhos absolutos da máquina que executa Docker. Os detalhes de variáveis e arquivos estão em [Configuração e execução](7‐configuracao‐execucao).
 
-docker compose --env-file airflow/.env -f airflow/compose.yaml up -d --build
-docker compose --env-file airflow/.env -f airflow/compose.yaml ps
-docker compose --env-file airflow/.env -f airflow/compose.yaml logs --tail=150 airflow
+Crie o volume externo de autenticação uma vez:
 
-A UI é exposta somente no endereço local http://127.0.0.1:8080. O Airflow depende de um volume de autenticação existente, diretórios locais montados com tokens e snapshot de revisão e credenciais de aplicação Google Cloud.
+~~~powershell
+docker volume create ke24-airflow-auth
+~~~
 
-Consulte a página 7. Configuração e execução antes de subir o ambiente.
+Inicie o compose com o mesmo arquivo de ambiente em todos os comandos:
 
-## 6. Logs, timeouts e recuperação
+~~~powershell
+docker compose --env-file airflow/.local.env -f airflow/compose.yaml -f airflow/compose.portable.yaml up -d --build
+docker compose --env-file airflow/.local.env -f airflow/compose.yaml -f airflow/compose.portable.yaml ps
+docker compose --env-file airflow/.local.env -f airflow/compose.yaml -f airflow/compose.portable.yaml logs --tail=150 airflow
+~~~
 
-O executor ke24_task_runner.py registra início, duração, código de retorno e, em caso de falha, a última etapa interna identificada. Também pode exibir parte do stdout/stderr para diagnóstico. O callback de falha registra DAG e tarefa sem despejar automaticamente dados completos do contexto.
+Se usar airflow/.env, substitua o caminho. A interface fica em http://127.0.0.1:8080. Restrinja o acesso ao Airflow e aos logs, que podem conter metadados internos.
 
-Cuidados:
-- Logs detalhados podem conter metadados privados. Restrinja o acesso ao Airflow e aos volumes de logs.
-- Se uma tarefa falhar depois de gravar no Drive, Sheets ou BigQuery, não execute nova publicação sem reconciliação.
-- O Airflow não torna transações entre Drive, BigQuery e Sheets atomicamente reversíveis.
-- A sincronização da planilha ke24_alerts do Looker usa comando separado; não é etapa explícita dessa DAG.
+## 5. Prévia, publicação e recuperação
 
-## 7. Ponto de revisão técnica da versão 870930f
+- Execute prévia e confira a origem, o lote, as contagens e os destinos antes de publicar.
+- Uma falha depois de gravar exige reconciliação do Drive, BigQuery e Sheets antes de repetir.
+- As gravações em serviços diferentes não formam uma transação atômica reversível.
+- A sincronização da planilha ke24_alerts do Looker é um comando separado e não integra esta DAG.
 
-No tools/ke24_full_flow.py do commit analisado, a prévia do BigQuery está indentada dentro do else de if ctx_new, isto é, é executada apenas quando o contexto já está sincronizado (ctx_new == 0). Já a publicação BigQuery fica fora dessa condição. Antes de considerar o fluxo de prévia completo em todos os cenários, recomenda-se corrigir a indentação e executar testes para ctx_new > 0 e ctx_new == 0.
+A publicação de rentabilidade pode substituir o snapshot BigQuery. Confira o destino e o escopo aprovado.
 
-Este registro descreve uma observação de revisão estática do código; não equivale à comprovação de falha em uma execução específica.
+## 6. Nota de revisão técnica
+
+A documentação de revisão estática associada ao commit 870930f registrou que, naquela versão de tools/ke24_full_flow.py, a prévia BigQuery ficava condicionada ao estado de sincronização do contexto. Essa observação é histórica e específica à versão analisada; confirme o comportamento no código atual antes de tratá-la como falha presente.
