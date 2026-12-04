@@ -1,134 +1,153 @@
 # Configuração e execução
 
+Há dois modos de execução. O **modo local para avaliação** lê Excel em data/raw e não exige serviços Google ou Docker. O **modo integrado** usa Drive, BigQuery, Sheets e Airflow e depende de credenciais e configurações privadas.
+
 ## 1. Pré-requisitos
 
-- Python com ambiente virtual e dependências de requirements.txt.
-- Git para clonar e atualizar o repositório.
-- Conta Google autorizada para ler os arquivos KE24 do Drive.
-- Credenciais OAuth apropriadas para operações de leitura e de escrita no Drive/Sheets.
-- Google Cloud com acesso autorizado ao projeto/dataset do BigQuery.
-- Docker e Docker Compose para a operação pelo Airflow.
-- Pasta de trabalho e arquivos de configuração locais protegidos, sem publicação de segredos.
+| Modo | Requisitos |
+|---|---|
+| Avaliação local | Python, Git, arquivos Excel KE24 disponibilizados separadamente e requirements_local.txt |
+| Integrado local | Python, requirements.txt, credenciais Google autorizadas, IDs dos recursos e acesso ao BigQuery |
+| Airflow | Docker Compose, modo integrado configurado e arquivos privados montados no container |
 
-O container Airflow usa imagem base apache/airflow:3.4.0, runtime Python dedicado em /opt/ke24-venv e PostgreSQL 16 no Compose.
+O container usa Airflow 3.4.0, runtime do projeto em /opt/ke24-venv e PostgreSQL 16.
 
-## 2. Instalação local
+## 2. Clonar e instalar
 
-No PowerShell, na pasta do projeto:
-
+~~~powershell
+git clone https://github.com/AmandKorcz/Data-Lake-Anomaly-Detection-Pipeline.git
+cd Data-Lake-Anomaly-Detection-Pipeline
 python -m venv .venv
-..venvScriptsActivate.ps1
-pip install -r requirements.txt
-python -m pytest -q
+.\.venv\Scripts\Activate.ps1
+~~~
 
-Os testes não substituem a validação de permissões, fontes de dados e reconciliação das publicações reais.
+Para avaliação local:
 
-## 3. Configuração de IDs Google
+~~~powershell
+python -m pip install -r requirements_local.txt
+~~~
 
-O arquivo local config/.env é lido por src/config/ke24_local_settings.py e pode conter os seguintes IDs, sem aspas adicionais:
+Para a integração completa:
 
-KE24_DRIVE_RAW_FOLDER_ID=COLOQUE_ID_DA_PASTA_RAW
-KE24_DRIVE_PROCESSED_FOLDER_ID=COLOQUE_ID_DA_PASTA_PROCESSED
-KE24_DRIVE_ALERTS_FOLDER_ID=COLOQUE_ID_DA_PASTA_ALERTS
-KE24_REVIEW_SPREADSHEET_ID=COLOQUE_ID_DA_PLANILHA_DE_REVISAO
-KE24_LOOKER_SPREADSHEET_ID=COLOQUE_ID_DA_PLANILHA_DE_ALERTAS
-KE24_PROFITABILITY_SPREADSHEET_ID=COLOQUE_ID_DA_PLANILHA_DE_RENTABILIDADE
+~~~powershell
+python -m pip install -r requirements.txt
+~~~
 
-Os IDs das pastas e planilhas devem ser distintos nos grupos exigidos pelo validador. Esse arquivo contém referências a recursos privados: não versionar config/.env.
+O roteiro reproduzível dos avaliadores está em [Execução local para avaliação](8‐execucao‐local‐avaliador). Esse modo não exige OAuth, conta GCP ou Docker.
 
-## 4. OAuth e credenciais
+## 3. Arquivos de configuração
 
-O código src/ingestion/google_drive_client.py espera credenciais OAuth em um diretório local KE24:
+Os exemplos versionados devem conter somente placeholders:
 
-AppData/Local/KE24/oauth/
-- oauth-client.json
-- drive-token.json
-- drive-write-token.json
+| Arquivo | Uso |
+|---|---|
+| config/.env.example | Exemplo de IDs Google; copie para config/.env e preencha localmente. |
+| airflow/.env.example | Exemplo de caminhos no host e senha PostgreSQL; copie para airflow/.env. |
+| config/ke24_schema.json e config/ke24_quality_rules.json | Contrato KE24 e regras de qualidade. |
+| config/ke24_privacy_policy.json | Política de proteção e pseudonimização de colunas. |
+| config/ke24_alert_rules.example.json | Exemplo público da estrutura; não contém todos os limites privados por empresa. |
+| config/ke24_business_checks.v1.json | Verificações de negócio implementadas. |
 
-drive-token.json é token OAuth de leitura (drive.readonly). drive-write-token.json possui permissão de escrita (drive). oauth-client.json contém a configuração do cliente OAuth.
+config/.env é lido pela integração Python. airflow/.env e airflow/.local.env servem à interpolação do Compose. Mantenha esses arquivos fora do controle de versão. O comando python -m tools.ke24_setup_local --write cria airflow/.local.env sem sobrescrever um arquivo existente; revise os caminhos e complete a configuração local.
 
-Tokens são criados/atualizados pelo fluxo de autenticação interativa local. Para executar em container sem interação, é necessário fornecer tokens válidos já autorizados no diretório montado. Se o escopo de escrita foi alterado, o token antigo pode exigir novo consentimento.
+## 4. IDs e credenciais Google
 
-BigQuery: o Compose configura GOOGLE_APPLICATION_CREDENTIALS=/run/secrets/google-adc.json, arquivo de credenciais local montado em modo somente leitura. Não publicar o JSON no GitHub.
+Preencha os IDs necessários no arquivo local config/.env:
 
-## 5. Configuração do Airflow
-
-O airflow/compose.yaml exige um arquivo local airflow/.env com valores como:
-
-AIRFLOW_POSTGRES_PASSWORD=DEFINA_UMA_SENHA_FORTE
+~~~dotenv
 KE24_DRIVE_RAW_FOLDER_ID=ID_DA_PASTA_RAW
-KE24_OAUTH_HOST_DIR=CAMINHO_ABSOLUTO_PARA_OAUTH_NO_HOST
-KE24_HMAC_HOST_FILE=CAMINHO_ABSOLUTO_PARA_A_CHAVE_HMAC_NO_HOST
-KE24_REVIEW_HOST_DIR=CAMINHO_ABSOLUTO_PARA_REVISAO_NO_HOST
-GOOGLE_APPLICATION_CREDENTIALS_HOST_FILE=CAMINHO_ABSOLUTO_PARA_CREDENCIAL_GCP_NO_HOST
+KE24_DRIVE_PROCESSED_FOLDER_ID=ID_DA_PASTA_PROCESSED
+KE24_DRIVE_ALERTS_FOLDER_ID=ID_DA_PASTA_ALERTS
+KE24_REVIEW_SPREADSHEET_ID=ID_DA_PLANILHA_DE_REVISAO
+KE24_LOOKER_SPREADSHEET_ID=ID_DA_PLANILHA_DE_ALERTAS
+KE24_PROFITABILITY_SPREADSHEET_ID=ID_DA_PLANILHA_DE_RENTABILIDADE
+~~~
 
-Os campos *_HOST_DIR e *_HOST_FILE apontam para caminhos na máquina que executa o Docker, não dentro do container. O Compose também utiliza um volume externo chamado ke24-airflow-auth para autenticação do Airflow. Se ainda não existir:
+Os IDs de pastas e planilhas devem ser distintos. No Windows, o Drive procura por padrão os arquivos OAuth em %LOCALAPPDATA%\KE24\oauth:
 
+~~~text
+oauth-client.json
+drive-token.json
+drive-write-token.json
+~~~
+
+oauth-client.json contém a configuração do cliente; os tokens autorizam leitura e escrita, respectivamente. Para BigQuery, use ADC do Google Cloud ou configure GOOGLE_APPLICATION_CREDENTIALS. Não publique tokens, credenciais ADC, chaves HMAC, aliases ou regras financeiras privadas.
+
+A chave HMAC é uma chave local de 32 bytes (64 caracteres hexadecimais). Na execução do avaliador, uma chave de desenvolvimento é criada em runtime/secrets/, pasta ignorada pelo Git.
+
+## 5. Regras e dados privados
+
+| Conteúdo | Caminho ou variável | Uso |
+|---|---|---|
+| Regras de alertas | runtime/rules/ke24_alert_rules.json ou KE24_ALERT_RULES_FILE | Limites financeiros privados por empresa. |
+| Regras empresa/moeda | runtime/rules/ke24_company_currency.json ou KE24_COMPANY_CURRENCY_RULES_FILE | Verificações dependentes da moeda. |
+| Aliases | runtime/review/company_aliases.json | Nomes legíveis nas saídas de revisão; os identificadores de origem continuam protegidos. |
+| Snapshot remoto | KE24_REVIEW_SNAPSHOT_FILE_ID | ID opcional da integração de snapshots de revisão. |
+
+Arquivos *.example.json descrevem a estrutura e não são uma configuração corporativa completa.
+
+## 6. Airflow com Docker Compose
+
+Copie o exemplo ou gere o ambiente privado:
+
+~~~powershell
+Copy-Item airflow/.env.example airflow/.env
+# ou: python -m tools.ke24_setup_local --write
+~~~
+
+Preencha caminhos absolutos no computador que executa Docker:
+
+| Variável | Conteúdo no host | Uso no container |
+|---|---|---|
+| AIRFLOW_POSTGRES_PASSWORD | Senha aleatória para o banco local | PostgreSQL |
+| KE24_DRIVE_RAW_FOLDER_ID | ID da pasta RAW do Drive | Variável Airflow |
+| KE24_OAUTH_HOST_DIR | Diretório com arquivos OAuth | /home/airflow/AppData/Local/KE24/oauth |
+| KE24_HMAC_HOST_FILE | Chave HMAC | /run/secrets/ke24_hmac_key, somente leitura |
+| KE24_REVIEW_HOST_DIR | Aliases e arquivos de revisão | /home/airflow/AppData/Local/KE24/review |
+| GOOGLE_APPLICATION_CREDENTIALS_HOST_FILE | Arquivo ADC JSON | /run/secrets/google-adc.json, somente leitura |
+
+Para classificação, use airflow/compose.portable.yaml. Ele monta as regras privadas indicadas por KE24_ALERT_RULES_HOST_FILE e KE24_COMPANY_CURRENCY_HOST_FILE como somente leitura. Crie o volume externo de autenticação uma vez:
+
+~~~powershell
 docker volume create ke24-airflow-auth
+~~~
 
-A configuração HMAC também é montada como arquivo somente leitura dentro do serviço, com caminho interno /run/secrets/ke24_hmac_key.
+Inicie e acompanhe o ambiente com o mesmo arquivo de ambiente:
 
-## 6. Inicialização do Airflow
+~~~powershell
+docker compose --env-file airflow/.local.env -f airflow/compose.yaml -f airflow/compose.portable.yaml up -d --build
+docker compose --env-file airflow/.local.env -f airflow/compose.yaml -f airflow/compose.portable.yaml ps
+docker compose --env-file airflow/.local.env -f airflow/compose.yaml -f airflow/compose.portable.yaml logs -f airflow
+~~~
 
-Comandos PowerShell:
+Se usar airflow/.env, substitua o caminho nos comandos. Acesse http://127.0.0.1:8080 e inicie manualmente a DAG ke24_anomaly_detection_pipeline. Escolha prévia ou publicação somente após conferir lote e destinos.
 
-docker compose --env-file airflow/.env -f airflow/compose.yaml up -d --build
-docker compose --env-file airflow/.env -f airflow/compose.yaml ps
-docker compose --env-file airflow/.env -f airflow/compose.yaml logs -f airflow
+## 7. Fluxos integrados
 
-Acesse http://127.0.0.1:8080 e localize a DAG ke24_anomaly_detection_pipeline. A forma de autenticar na interface depende da configuração de usuários/senhas no Airflow instalado.
-
-## 7. Fluxos disponíveis
-
-### Prévia local do pipeline completo
-
+~~~powershell
+# Prévia completa, sem liberar publicações externas
 python -m tools.ke24_full_flow --preview
 
-Executa as verificações do orquestrador em modo somente leitura para publicações externas.
-
-### Execução assistida local
-
+# Execução assistida, com confirmação antes das escritas
 python -m tools.ke24_full_flow --guided
 
-Permite publicações com confirmações explícitas no terminal. Inspecione os destinos e tenha atenção especial a uma possível substituição do snapshot do BigQuery.
+# Prévia de componentes individuais
+python -m src.pipeline.run_ke24_drive_ingestion
+python -m src.pipeline.run_ke24_bigquery_processed
+python -m src.pipeline.run_ke24_profitability_sheet
+python -m src.pipeline.run_ke24_drive_looker_sync
+~~~
 
-### Fluxo pelo Airflow
+A publicação de rentabilidade pode substituir o snapshot do BigQuery. Leia a saída e confira o destino antes de autorizar escrita.
 
-Inicie manualmente a DAG, aguarde o preflight e escolha Somente prévia ou Publicar lote no pedido de aprovação. Uma seleção de publicação autoriza o processamento e as gravações incluídas no escopo do fluxo.
+## 8. Diagnóstico e segurança
 
-### Conferência de fontes isoladas
-
-- Prévia processed do Drive: python -m src.pipeline.run_ke24_drive_ingestion
-- Prévia da tabela BigQuery: python -m src.pipeline.run_ke24_bigquery_processed
-- Prévia da planilha de rentabilidade: python -m src.pipeline.run_ke24_profitability_sheet
-- Prévia Google Sheets de alertas / Looker: python -m src.pipeline.run_ke24_drive_looker_sync
-
-## 8. Diagnóstico rápido
-
-| Sintoma | Primeiro ponto a verificar |
+| Sintoma | Conferir |
 |---|---|
-| DAG não aparece | Montagem de airflow/dags, logs do Airflow e compatibilidade da DAG |
-| Falha de OAuth | Validade do token, escopos e montagem de KE24_OAUTH_HOST_DIR |
-| BigQuery não recebe dados | Etapa de publicação, permissões GCP, projeto/região, logs e reconciliação |
-| ke24_processed atualizou, mas a planilha não | KE24_PROFITABILITY_SPREADSHEET_ID, etapa de sync, SQL, aliases privados e permissões Sheets |
-| Looker Studio sem dados | Fonte/aba efetivamente conectada, atualização da planilha e filtros da página |
-| Alertas repetidos | Histórico, estados de revisão, regras de recorrência e reconciliação |
-| Execução falhou após gravar | Conferir os dados remotos antes de tentar novamente |
+| DAG não aparece | Container, montagem de airflow/dags e logs |
+| Falha OAuth | Validade e escopos do token, caminho OAuth no host |
+| Regras privadas ausentes | Caminhos *_HOST_FILE e overlay portátil |
+| BigQuery ou Sheets não atualiza | ADC, permissões, IDs e etapa de sincronização |
+| Falha depois de gravar | Reconciliar os destinos antes de repetir |
 
-Os logs do Airflow registram a última etapa interna e trechos de stdout/stderr quando há falha. Antes de compartilhar arquivos de log, revise se contêm informações internas da organização.
-
-## 9. Segurança e boas práticas
-
-1. Não publicar config/.env, airflow/.env, arquivos OAuth, chave HMAC, credenciais GCP ou planilhas privadas.
-2. Priorizar execução de prévia antes de qualquer publicação.
-3. Usar permissões mínimas nos recursos de produção e controlar acesso ao Airflow.
-4. Confirmar a reconciliação de contagens e registros no Drive, BigQuery e Sheets.
-5. Não assumir que sucesso no Airflow garante atualização de todos os dashboards; verificar a fonte de dados vinculada.
-6. Registrar versão de código, data da execução e alterações de regra para facilitar auditoria.
-
-## 10. Referências
-
-- Arquitetura: 1-arquitetura
-- Airflow: 6-airflow
-- Processamento: 3-processamento-dados
-- Alertas e dashboards: 5-alertas-dashboard
+Mantenha arquivos locais, dados, tokens, chaves e configurações privadas fora do Git. Execute prévias antes de gravar; após a publicação, confira Drive, BigQuery, Sheets e dashboards. Para avaliação sem credenciais Google, siga [Execução local para avaliação](8‐execucao‐local‐avaliador).
