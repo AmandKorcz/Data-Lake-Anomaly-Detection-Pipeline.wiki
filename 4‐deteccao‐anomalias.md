@@ -60,9 +60,3 @@ Um alerta já analisado não deve ser tratado automaticamente como um novo probl
 - Prévia da persistência e recorrência, sem escrita externa: python -m src.pipeline.run_ke24_drive_alert_persistence
 
 Os comandos exigem ambiente, IDs e credenciais previamente configurados. Para processar todo o fluxo, a DAG do Airflow utiliza a etapa de prévia de alertas como parte de sua sequência aprovada.
-
-## 8. Avaliação de desempenho
-
-O RFC estabelece metas de redução de tempo e qualidade dos alertas. Para afirmar que o modelo atingiu precisão, recall ou ganho operacional, é necessário usar um conjunto de casos revisados por especialistas e uma metodologia explícita de avaliação. Não apresentar o número de candidatos ou o P95 como precisão do modelo.
-
-Os testes e scripts de avaliação estão em tests/ e src/ml/evaluate_ke24_*.py. Os resultados devem ser registrados com data, amostra, regras, configuração e versão do modelo.
