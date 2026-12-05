@@ -44,7 +44,7 @@ Esses campos apoiam auditoria e detecção de duplicidade; não devem ser removi
 
 A política em config/ke24_privacy_policy.json (versão 0.2, status APPROVED no código consultado) define quais dimensões permanecem legíveis e quais são tokenizadas. Exemplos de identificadores protegidos: company_code, plant, profit_center, customer, product e reference_document.
 
-A tokenização dos identificadores usa o padrão TKN_ seguido de caracteres hexadecimais. A configuração é aplicada por src/privacy/ e depende de uma chave HMAC privada, que jamais deve ser versionada.
+A tokenização dos identificadores usa o padrão TKN_ seguido de caracteres hexadecimais. A configuração é aplicada por src/privacy/ e depende de uma chave HMAC privada.
 
 > A tokenização protege identificadores, mas não significa que toda medida financeira seja removida. A política atual mantém medidas, de modo que permissões e compartilhamento continuam sendo parte essencial da segurança.
 
@@ -60,7 +60,6 @@ Comandos de referência, na raiz do repositório e com o ambiente configurado:
 a) Prévia: python -m src.pipeline.run_ke24_drive_ingestion
 b) Preflight com impressão digital do lote: python -m tools.ke24_new_company_preflight --batch-fingerprint
 
-Não execute a publicação isolada sem conferir o manifesto e o estado remoto. Para o fluxo completo, prefira a orquestração, que incorpora validações e aprovações.
 
 ## 6. Casos que bloqueiam o processamento
 
