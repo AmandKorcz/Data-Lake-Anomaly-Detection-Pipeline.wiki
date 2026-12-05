@@ -57,8 +57,8 @@ O repositório já contém artefatos C4 em docs/images/C4/:
 - C4_Nivel_2_Containers.png
 - C4_Nivel_3_Componentes_MotorML.png
 
-Esses diagramas fazem parte da documentação original. Recomenda-se revisá-los para representar explicitamente o Airflow, o BigQuery ke24_processed e a planilha de rentabilidade, evitando conflito entre a arquitetura planejada no RFC e a implementação atual.
+Esses diagramas fazem parte da documentação original. 
 
 ## 7. Limite da solução
 
-O pipeline não lança documentos no SAP, não substitui a consolidação oficial e não decide sozinho se uma anomalia representa erro de negócio. A etapa de revisão humana permanece necessária.
+O pipeline não lança documentos no SAP, não substitui a consolidação oficial e não decide sozinho se uma anomalia representa erro de negócio. A etapa de revisão humana permanece necessária, conforme solicitado pela área de negócio, garantindo a qualidade e confiabilidade das informações financeiras da organização. 
