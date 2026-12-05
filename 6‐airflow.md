@@ -43,11 +43,11 @@ O módulo tools/ke24_full_flow.py executa as etapas de integração:
 | src/pipeline/run_ke24_bigquery_processed.py | Publicação/reconciliação da camada processed |
 | src/pipeline/run_ke24_profitability_sheet.py | Sincronização de rentabilidade |
 
-Existe também airflow/dags/ke24_synthetic_dag.py, uma DAG separada para dados sintéticos; ela não é o fluxo operacional principal.
+Existe também airflow/dags/ke24_synthetic_dag.py, uma DAG separada para dados sintéticos para fins de teste. Ela não é o fluxo operacional principal.
 
 ## 4. Configuração e segurança
 
-A infraestrutura está em airflow/compose.yaml e airflow/Dockerfile. Antes de iniciar, configure os arquivos privados do host, credenciais OAuth, chave HMAC, ADC do Google Cloud e diretório de revisão. O fluxo de classificação também precisa das regras privadas de alertas e de empresa/moeda.
+A infraestrutura está em airflow/compose.yaml e airflow/Dockerfile. Antes de iniciar, é necessário configurar os arquivos privados do host, credenciais OAuth, chave HMAC, ADC do Google Cloud e diretório de revisão. O fluxo de classificação também precisa das regras privadas de alertas e de empresa/moeda.
 
 Use o overlay airflow/compose.portable.yaml para montar essas duas regras como somente leitura. Configure airflow/.env ou airflow/.local.env com os caminhos absolutos da máquina que executa Docker. Os detalhes de variáveis e arquivos estão em [Configuração e execução](7‐configuracao‐execucao).
 
@@ -74,8 +74,4 @@ Se usar airflow/.env, substitua o caminho. A interface fica em http://127.0.0.1:
 - As gravações em serviços diferentes não formam uma transação atômica reversível.
 - A sincronização da planilha ke24_alerts do Looker é um comando separado e não integra esta DAG.
 
-A publicação de rentabilidade pode substituir o snapshot BigQuery. Confira o destino e o escopo aprovado.
-
-## 6. Nota de revisão técnica
-
-A documentação de revisão estática associada ao commit 870930f registrou que, naquela versão de tools/ke24_full_flow.py, a prévia BigQuery ficava condicionada ao estado de sincronização do contexto. Essa observação é histórica e específica à versão analisada; confirme o comportamento no código atual antes de tratá-la como falha presente.
+A publicação de rentabilidade pode substituir o snapshot BigQuery.
