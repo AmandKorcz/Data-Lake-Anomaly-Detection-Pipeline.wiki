@@ -19,7 +19,3 @@ O pipeline processa extrações SAP KE24 para organizar os dados, validar sua qu
 ## Modos de execução
 
 O fluxo integrado utiliza serviços Google e pode ser orquestrado pelo Airflow. O modo local para avaliação começa pelos arquivos Excel em data/raw, grava os resultados localmente e não exige tokens Google. Consulte a página [Execução local para avaliação](https://github.com/AmandKorcz/Data-Lake-Anomaly-Detection-Pipeline/wiki/8%E2%80%90execucao%E2%80%90local%E2%80%90avaliador).
-
-## Segurança e interpretação
-
-Não publique arquivos Excel reais, tokens, credenciais, chaves privadas nem arquivos .env. A publicação em serviços externos exige configuração apropriada e autorização da pessoa responsável. As anomalias são indicadores para análise humana, não decisões automáticas.
