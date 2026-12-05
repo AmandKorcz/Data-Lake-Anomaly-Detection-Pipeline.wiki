@@ -23,13 +23,13 @@ O módulo src/pipeline/run_ke24_bigquery_processed.py:
 5. Após a gravação, consulta o BigQuery novamente e compara as contagens com a origem.
 6. Opcionalmente sincroniza a planilha de rentabilidade ao usar --sync-profitability.
 
-Importante: trata-se de uma substituição de snapshot, não de um INSERT incremental no BigQuery. O incremento é gerenciado antes, nos lotes processed do Drive.
+Importante: trata-se de uma substituição de snapshot, não de um INSERT incremental no BigQuery. 
 
 Comandos de referência:
 - Prévia sem publicação: python -m src.pipeline.run_ke24_bigquery_processed
 - Escrita explícita e sincronização: python -m src.pipeline.run_ke24_bigquery_processed --publish --sync-profitability
 
-A escrita explícita só deve ocorrer após conferir o destino e autorizar a publicação. A rotina antiga src/loading/load_ke24_bigquery.py contém configurações e prévias da tabela KE24_staging, mas sua função de gravação está explicitamente desabilitada. Portanto, não deve ser apresentada como o mecanismo atual de escrita de ponta a ponta.
+A escrita explícita só deve ocorrer após conferir o destino e autorizar a publicação. 
 
 ## 3. Cálculo de rentabilidade
 
@@ -37,9 +37,8 @@ A consulta SQL está em sql/ke24_rentabilidade_previa.sql. Ela agrega os registr
 
 Entre os indicadores produzidos estão receita, vendas brutas, impostos, descontos, vendas líquidas, custos de materiais, mão de obra, custos variáveis, margem de contribuição, lucro bruto e despesas operacionais.
 
-Atenção à regra financeira: o SQL usa os sinais contábeis definidos no mapeamento do projeto. A fórmula efetivamente implementada para margem de contribuição soma direct_labor, net_sales, material_cost, sales_variable_cost, variable_overhead e scrap_obsolescence, com os sinais de cada medida preparados nas etapas anteriores da consulta. Não substitua a expressão SQL por fórmula simplificada sem validar os sinais e o layout SAP.
+Atenção à regra financeira: o SQL usa os sinais contábeis definidos no mapeamento do projeto. A fórmula efetivamente implementada para margem de contribuição soma direct_labor, net_sales, material_cost, sales_variable_cost, variable_overhead e scrap_obsolescence, com os sinais de cada medida preparados nas etapas anteriores da consulta. 
 
-O cabeçalho do SQL informa indicadores ainda omitidos por dependerem da confirmação de campos técnicos. Esses itens não devem ser descritos como finalizados.
 
 ## 4. Planilha KE24 - Rentabilidade
 
@@ -62,11 +61,8 @@ A sincronização pode fazer parte da publicação via Airflow quando o fluxo ap
 
 Após cada publicação, conferir: total de registros na camada processed do Drive; total da tabela ke24_processed no BigQuery; contagens por empresa, competência e moeda; resultado agregado do SQL; quantidade de linhas e data da atualização da aba rentabilidade_ke24; atualização da fonte usada pelo dashboard do Looker Studio.
 
-A conclusão da tarefa no Airflow não substitui a validação das fontes visuais: uma planilha ou gráfico pode estar apontando para outra aba ou fonte de dados.
-
 ## 6. Cuidados
 
-- Não publicar dados brutos na tabela ou planilhas acessíveis externamente.
 - Não repetir uma publicação após erro de confirmação sem verificar se a gravação remota ocorreu.
 - Não misturar medidas de moedas diferentes em indicadores consolidados sem conversão/regra financeira aprovada.
 - Tratar a consulta de rentabilidade como regra implementada sujeita à validação contábil, não como substituta da apuração oficial do ERP.
